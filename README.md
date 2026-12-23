@@ -17,6 +17,18 @@ served at the site root.
 3. In that browser, go to **`https://breadjs.github.io/elnino/`**. The chain
    starts on its own — watch the Logs panel.
 
+## Load Payload Manager button
+
+After a successful run the page shows a **Load Package Manager** button. Clicking it asks the bundled `elfldr` on `127.0.0.1:9021` (on the PS5, `127.0.0.1` is the console itself) to download and execute [Payload Manager](https://github.com/itsPLK/ps5-payload-manager) v0.6.6 from its GitHub release:
+
+```
+GET http://127.0.0.1:9021/?uri=<encoded PAYLOAD_MANAGER_URL>
+```
+
+No local server is needed. The click handler first tries a direct `fetch` to the loopback loader; if the browser blocks that request (for example mixed content on an HTTPS host), it opens the same loader URL in a new tab (`window.open`) and falls back to navigating the current tab if pop-ups are blocked. `elfldr` downloads the ELF from GitHub and spawns it; Payload Manager's dashboard is then at `http://127.0.0.1:8084/`.
+
+The PS5 must be able to reach GitHub (it already fetches this page from GitHub Pages). To host the payload somewhere else, set `window.PAYLOAD_MANAGER_URL` before the chain boots or edit `PAYLOAD_MANAGER_URL` in `src/main.js`.
+
 ## Supported firmware
 
 | Firmware | Status |
@@ -38,3 +50,4 @@ served at the site root.
 ## PR Credits
 
 - **n13ldo** — small fixes for 14.00 support
+- **spookey007** — Load Package Manager button after a successful run (elfldr URL loading + post-jailbreak panel)
