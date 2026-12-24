@@ -327,6 +327,7 @@ async function fr_walk_step(idx) {
     // aborted with no-observer-client whenever the CSSFontFaceSet landed in bucket
     // 5-8 by heap luck, even though it was already in the list.
     if (fr_client_index >= fr_bucket_list.length) {
+      logger.error('Observer client not found, please restart the ps5, if you reload without restarting it will not work');
       fr_abort('no-observer-client');
       return false;
     }
