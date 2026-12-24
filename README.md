@@ -14,6 +14,7 @@ served at the site root.
    **Secondary DNS** empty.
 2. Open the **User's Guide** from Settings — with the DNS set, this opens the
    jailbreak.
+3. The chain starts on its own — watch the Logs panel.
 
 
 ## Supported firmware
