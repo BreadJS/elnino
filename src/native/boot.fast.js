@@ -728,17 +728,21 @@ async function boot_native_stage(handoff) {
     const forgeJmpbuf = (rip, rsp) => forgeJmpbufAt(JMPBUF_ROP, rip, rsp);
     let phaseQuiet = false;
     let skipPackOnce = false;
+    // Fast path: buffer telemetry and let it drain in batches (beacon() flushes
+    // the ring when it fills; the step barriers below and settle() flush on
+    // demand). Flushing every probe serialized the chain behind a sendBeacon
+    // per step; the kernel timing that matters uses p12fdSpin busy-waits, not
+    // beacon delivery, so deferring the network send is purely a speedup.
+    // boot.original.js keeps the per-step flush for live diagnostics.
     const probePre = (name) => {
       if (phaseQuiet) return;
       checkpoint_write(name, 'pre');
       beacon('PROBE-PRE', name);
-      flush_beacons();
     };
     const probePost = (name, extra = '') => {
       if (phaseQuiet) return;
       checkpoint_write(name, 'post', extra);
       beacon('PROBE-POST', extra ? name + '|' + extra : name);
-      flush_beacons();
     };
 
     // Step 1: capture a real FreeBSD jmp_buf via the one-argument K1 wrapper.
