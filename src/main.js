@@ -160,9 +160,58 @@ async function main() {
   // mixed-content-blocked, so this works from https/GitHub too). elfldr
   // downloads + spawns pldmgr itself. We wait a moment so elfldr has bound 9021.
   try {
+    const params = new URLSearchParams(window.location.search || '');
+    const probeFetch = (url, timeoutMs) => new Promise((resolve, reject) => {
+      let settled = false;
+      let controller = null;
+      const finish = (fn, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        fn(value);
+      };
+      const timer = setTimeout(() => {
+        try { if (controller) controller.abort(); } catch (ignore) {}
+        finish(reject, new Error('probe-timeout'));
+      }, timeoutMs);
+      try {
+        if (typeof fetch !== 'function') { finish(reject, new Error('fetch-unavailable')); return; }
+        const init = { mode: 'no-cors', cache: 'no-store' };
+        if (typeof AbortController === 'function') {
+          controller = new AbortController();
+          init.signal = controller.signal;
+        }
+        fetch(url, init).then((response) => finish(resolve, response), (error) => finish(reject, error));
+      } catch (e) {
+        finish(reject, e);
+      }
+    });
+    const waitForElfldr = async (timeoutMs) => {
+      const started = perf_now();
+      let attempts = 0;
+      let lastErr = '';
+      while (perf_now() - started < timeoutMs) {
+        attempts++;
+        try {
+          await probeFetch('http://127.0.0.1:9021/?probe=' + attempts, 400);
+          return { ok: true, ms: Math.round(perf_now() - started), attempts, lastErr };
+        } catch (e) {
+          lastErr = `${(e && e.name) || 'Error'}:${(e && e.message) || e}`;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      return { ok: false, ms: Math.round(perf_now() - started), attempts, lastErr };
+    };
+    if (params.get('probe9021') === '1') {
+      logger.info('probe9021: elfldr 127.0.0.1:9021 yoklaniyor...');
+      const probe = await waitForElfldr(3000);
+      logger.info(`probe9021: ok=${probe.ok} ms=${probe.ms} attempts=${probe.attempts} err=${probe.lastErr}`);
+      if (params.get('nopld') === '1') return;
+    }
     // Diagnostic switches: ?nopld=1 skips the auto pldmgr navigation (tests the
-    // jailbreak's stability on its own); ?plddelay=<ms> changes the 3 s wait.
-    if (/(?:\?|&)nopld=1\b/.test(window.location.search)) {
+    // jailbreak's stability on its own); ?plddelay=<ms> changes the fixed wait;
+    // ?readypoll=1 probes elfldr on 9021 and hands off as soon as it responds.
+    if (params.get('nopld') === '1' || params.get('noautoload') === '1') {
       logger.info('pldmgr autoload skipped (?nopld=1) — console stays on this page.');
       return;
     }
@@ -187,13 +236,20 @@ async function main() {
     logger.info('=== Jailbreak complete — loading PS5 Payload Manager v0.6.6 now… ===');
     logger.info(`via elfldr: ${dest}`);
     const go = () => { try { window.location.href = dest; } catch (e) {} };
+    if (params.get('readypoll') === '1') {
+      logger.info('readypoll: elfldr hazir olana kadar yoklaniyor...');
+      const ready = await waitForElfldr(5000);
+      logger.info(`readypoll: ok=${ready.ok} ms=${ready.ms} attempts=${ready.attempts} err=${ready.lastErr}`);
+      go();
+      return;
+    }
     if (pmDelayMatch) {
       // Explicit fixed delay override (?plddelay=<ms>).
       setTimeout(go, Math.max(0, Math.min(60000, Number(pmDelayMatch[1]))));
     } else {
       // elfldr needs a moment after the chain returns to bind 127.0.0.1:9021.
-      // Port probing from the page is blocked on PS5 WebKit, so wait 500 ms
-      // (override with ?plddelay=<ms> for tuning).
+      // Wait 500 ms by default (override with ?plddelay=<ms> for tuning);
+      // ?readypoll=1 uses fetch probing instead.
       setTimeout(go, 500);
     }
   } catch (e) {
