@@ -163,6 +163,8 @@ function fr_make_forge_spray(target_lo, target_hi, count, arr) {
 function fr_sync_cycle(d) {
   if (fr_stage + 1 > FR_MAX_CYCLES) throw new Error('FR_CYCLE_LIMIT');
   fr_stage++;
+  __perf_counters.frStageLast = fr_stage;
+  if (fr_stage > __perf_counters.frStageMax) __perf_counters.frStageMax = fr_stage;
   const s = fr_stage;
   fr_plan[s] = d;
   const ur = 'U+' + d.from.toString(16).toUpperCase() + '-' + d.to.toString(16).toUpperCase();

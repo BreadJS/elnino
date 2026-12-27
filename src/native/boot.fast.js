@@ -752,6 +752,7 @@ async function boot_native_stage(handoff) {
     let skipPackOnce = false;
     const probePre = (name) => {
       if (phaseQuiet) return;
+      __perf_counters.probePres++;
       checkpoint_write(name, 'pre');
       beacon('PROBE-PRE', name);
       flush_beacons();
@@ -782,6 +783,7 @@ async function boot_native_stage(handoff) {
     };
     const probePost = (name, extra = '') => {
       if (phaseQuiet) return;
+      __perf_counters.probePosts++;
       if (PROBE_MILESTONES[name]) mark_time(PROBE_MILESTONES[name]);
       checkpoint_write(name, 'post', extra);
       beacon('PROBE-POST', extra ? name + '|' + extra : name);
@@ -2441,6 +2443,8 @@ return;
       setupSigCall(SIGRET_NO, stage.backing + UC_OFF);
     };
     const p12_setup_wait = () => {
+      __perf_counters.waitCalls++;
+      __perf_counters.waitRequestedMs += p12WaitNs / 1000000;
       // Rewrite timespec every call so stage/module-list overlap can never
       // corrupt the wait duration on non-0x14000 alignments.
       stage_write64(stage_view, p12_ts_off, 0);
@@ -3432,7 +3436,7 @@ if (p12fdPostDiag2Lo !== p12fdFcredLo) {
 let p12fdPipePeer = null, p12fdPipeBuf = null, p12fdPipeOps = null, p12fdPipePair = null;
 // Busy-wait capped by P12_SPIN_MS (?spin=<ms>); the old code spun the full
 // 100-150 ms on every call (52 calls = ~7.4 s of blocked main thread).
-const p12fdSpin = (ms) => { const dur = Math.min(ms, P12_SPIN_MS); const p12fdUntil = Date.now() + dur; while (Date.now() < p12fdUntil) {} };
+const p12fdSpin = (ms) => { const dur = Math.min(ms, P12_SPIN_MS); __perf_counters.spinCalls++; __perf_counters.spinRequestedMs += dur; const p12fdUntil = Date.now() + dur; while (Date.now() < p12fdUntil) {} };
 // ---- pipe_peer at pipe+0xE0: safe low32 read ----
 // f_count at P+4 (pipe+0xE4) is high32 of the peer pointer (= same heap
 // high32 as pipePtr, nonzero/not ffffffff). Avoid the high32 read at P+4

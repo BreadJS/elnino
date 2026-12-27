@@ -51,7 +51,9 @@ All changes are in the page/script layer; the WebKit and kernel exploit stages a
 ### 2. Built-in phase timing report
 
 - Lightweight `[time]` marks are recorded across the WebKit (`arw`, FontRanges) and native stages and printed in a single batch when the chain settles. No DOM/log work happens mid-run, so the heap stays untouched.
-- Timing is **on by default** — no URL parameter required. Use `?timing=0` to silence it.
+- Per-script load marks (`load: ...`) plus detailed FontRanges, ARW and native phases (GOT scan, GPU write, ELF fetch/copy, etc.) show where time is spent.
+- A final `[time] counters:` line reports P45 `frStage` (last/max), total `p12_setup_wait()` calls and requested ms, `p12fdSpin()` calls and capped ms, executed `probePost`/`probePre` calls and `beacon` events.
+- Timing is **on by default** - no URL parameter required. Use `?timing=0` to silence it.
 - Example output:
 
   ```

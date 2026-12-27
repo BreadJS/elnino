@@ -1595,6 +1595,7 @@ function run_preplaced_graph(idx, plan) {
 
 //#region Entry
 function beacon(tag, data) {
+  __perf_counters.beaconEvents++;
   // On-screen step mirror (runs regardless of the network buffer state / PROBE_SEND).
   if (typeof screen_step === 'function') screen_step(tag, data);
 

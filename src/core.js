@@ -333,6 +333,18 @@ const __perf_enabled = (function () {
 })();
 const __perf_t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
 const __perf_marks = [];
+// Lightweight counters filled by the exploit stages and printed once at settle.
+const __perf_counters = {
+  frStageLast: 0,
+  frStageMax: 0,
+  waitCalls: 0,
+  waitRequestedMs: 0,
+  spinCalls: 0,
+  spinRequestedMs: 0,
+  probePosts: 0,
+  probePres: 0,
+  beaconEvents: 0,
+};
 function perf_now() {
   return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
 }
@@ -354,11 +366,19 @@ function mark_time(label) {
 function __dump_timing() {
   try {
     if (!__perf_enabled || !__perf_marks.length) return;
+    const c = __perf_counters;
+    // Snapshot before logger.info emits its own beacon events.
+    const counters_line =
+      `[time] counters: frStage=${c.frStageLast}/${c.frStageMax} | ` +
+      `wait=${c.waitCalls} calls, ${c.waitRequestedMs.toFixed(0)} ms requested | ` +
+      `spin=${c.spinCalls} calls, ${c.spinRequestedMs.toFixed(0)} ms requested | ` +
+      `probePost=${c.probePosts}, probePre=${c.probePres}, beacon=${c.beaconEvents}`;
     for (let i = 0; i < __perf_marks.length; i++) {
       const m = __perf_marks[i];
       if (m.live) continue;
       logger.info(`[time] ${m.label}: +${m.dt.toFixed(0)} ms (total ${(m.t - __perf_t0).toFixed(0)} ms)`);
     }
+    logger.info(counters_line);
   } catch (ignore_dump) {}
 }
 //#endregion
