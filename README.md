@@ -7,6 +7,14 @@ shows live in the on-screen **Logs** panel. It runs on any plain static/HTTPS
 host (network telemetry is off by default); just make sure `elfldr.elf` is
 served at the site root.
 
+## How to use
+
+1. On your PS5, go to **Settings → Network → Set Up Internet Connection**, edit
+   your connection, and set the **Primary DNS** to **`45.56.67.85`** (leave the
+   secondary as-is or `8.8.8.8`).
+2. Open the **User's Guide** from Settings — it redirects to ElNino and the chain
+   starts on its own. Watch the Logs panel.
+
 ## Supported firmware
 
 | Firmware | Status |
