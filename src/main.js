@@ -109,9 +109,12 @@ async function main() {
   // Fetch the independent chain scripts in parallel; script.async=false keeps
   // execution in insertion order so dependencies (offsets -> calibration ->
   // impl -> arw/boot -> fontranges-entry) stay identical.
-  const bootScript = /(?:\?|&)(?:full|debug|slow)=1\b/.test(window.location.search)
+  const bootQuery = window.location.search || '';
+  const bootScript = /(?:\?|&)(?:full|debug|slow)=1\b/.test(bootQuery)
  ? 'src/native/boot.original.js'
- : 'src/native/boot.fast.js';
+ : /(?:\?|&)unmin=1\b/.test(bootQuery)
+ ? 'src/native/boot.fast.js'
+ : 'src/native/boot.fast.min.js';
   const chainScripts = [
     `src/firmware/offsets/${FW_VERSION}.js`,
     `src/firmware/calibration/${FW_VERSION}.js`,
