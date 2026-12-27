@@ -1,2 +1,26 @@
-# elnino
-PS5 Jailbreak for 14.00, 14.10, 14,20, 14.22 and 14.23
+# ElNino
+
+A PS5 WebKit jailbreak chain for firmware **14.23**, by **BreadJS** & **Ascend**.
+
+Open the page in the PS5 browser and the chain runs automatically — all output
+shows live in the on-screen **Logs** panel. It runs on any plain static/HTTPS
+host (network telemetry is off by default); just make sure `elfldr.elf` is
+served at the site root.
+
+## Supported firmware
+
+| Firmware | Status |
+| :------: | :----- |
+| 14.23    | 🟢 Supported |
+| 14.22    | 🔴 Not yet — coming very soon |
+| 14.20    | 🔴 Not yet — coming very soon |
+| 14.10    | 🔴 Not yet — coming very soon |
+| 14.00    | 🔴 Not yet — coming very soon |
+
+## Credits
+
+- **BreadJS** & **Ascend** — authors
+- **SSN (Jaden Miller)** — gave us userland R/W
+- **TFujiwara** — gave NaN subscription for GLM 5.3
+- **discodrew** — for using Claude subscription
+- **UnknownLabs community** — thanks for the ride and the fun calls
