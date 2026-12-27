@@ -129,14 +129,15 @@ async function main() {
  : 'src/native/boot.fast.js';
  await load_script(bootScript);
   mark_time(`load: ${bootScript}`);
+  // rop.js/call.js/arena.js are still needed by the boot path (seed_result,
+  // next_size_adjust/adjust_toggle, HEAP_OFFSET/heap_top). userland.js is not
+  // referenced by either boot path, so it is left out of the chain.
   await load_script('src/native/rop.js');
   mark_time('load: src/native/rop.js');
   await load_script('src/native/call.js');
   mark_time('load: src/native/call.js');
   await load_script('src/native/arena.js');
   mark_time('load: src/native/arena.js');
-  await load_script('src/userland.js');
-  mark_time('load: src/userland.js');
   await load_script('src/webkit/fontranges-entry.js');
   mark_time('load: src/webkit/fontranges-entry.js');
   mark_time('main: scripts loaded');
