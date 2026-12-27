@@ -37,15 +37,24 @@ Each firmware requires matching `src/firmware/offsets/<version>.js` and `src/fir
 
 All changes are in the page/script layer; the WebKit and kernel exploit stages are unchanged.
 
-### 1. Faster, tunable kernel waits
+### 1. Faster, tunable waits and yields
 
-- `p12_setup_wait()` default sleep shortened from **100 ms → 5 ms**.
-- `p12fdSpin()` busy-wait capped at **10 ms** (was 100–150 ms per call). Previously 52 calls could block the main thread for ~7.4 s; now only a few hundred ms.
-- The one long GPU DMA check stays at a proven **1000 ms** wait.
+- `p12_setup_wait()` default sleep shortened from **100 ms → 0 ms**; the wait right after each GPU copy keeps a **2 ms safety floor** (1 ms still hit intermittent `P12FD_ENTRY_MISS` after GPU copies).
+- `p12fdSpin()` busy-wait default cap lowered from **100–150 ms → 2 ms** (0 ms caused intermittent `P12FD_PIPE_SLOT_FAIL`). Previously 52 calls could block the main thread for ~7.4 s.
+- FontRanges redirect yield and stage delay are back to the **v1.0.6-safe 10 ms** defaults; the 3 ms tuning remains available only through URL overrides.
+- The v1.0.6-safe wait/yield defaults (`wait=1`, `copywait=1`, `spin=2`, `fryield=10`, `frdelay=10`) are restored for **all firmwares**, including 14.23: faster tuning (0/2 ms waits, 3 ms yields) caused intermittent `P12FD_ENTRY_MISS` / `P12FD_PIPE_SLOT_FAIL` / `P12FD_PIPE_BUF_FAIL` / `P12FD_PIPE_FP_BAD` failures. The fast values can still be tried per-run through URL overrides (`?wait=0&copywait=2&fryield=3&frdelay=3`).
+- The one long GPU DMA check keeps its **1000 ms** requested wait (`?gpuwait=`).
 - Removed ~1500 lines of unreachable code after the final `P12FD_GPU_WRITE` verdict.
-- All waits can still be overridden from the URL for A/B testing:
-  - `?wait=<ms>` — `p12_setup_wait()` sleep (default `5`)
-  - `?spin=<ms>` — per-call busy-wait cap (default `10`)
+- Native helper modules (`rop.js`, `call.js`, `arena.js`, `userland.js`) are no longer loaded on the exploit path; the small definitions the boot path actually uses (`seed_result`, `next_size_adjust`, `adjust_toggle`, `HEAP_OFFSET`, `heap_top`) are inlined in `src/core.js`.
+- The remaining chain scripts are fetched in parallel with ordered execution (`script.async = false`), keeping the offsets → calibration → impl → arw/boot → FontRanges dependency order.
+- The fast boot defaults to `src/native/boot.fast.min.js` (esbuild `--minify --target=es2020`, 607 KB → ~190 KB); `?unmin=1` loads the readable `boot.fast.js` for debugging. Regenerate with:
+  `esbuild src/native/boot.fast.js --minify --target=es2020 --outfile=src/native/boot.fast.min.js`
+- All waits and yields can still be overridden from the URL for A/B testing:
+  - `?wait=<ms>` - `p12_setup_wait()` sleep (default `1`)
+  - `?copywait=<ms>` - safety floor for the wait right after each GPU copy (default `1`)
+  - `?spin=<ms>` - per-call busy-wait cap (default `2`)
+  - `?fryield=<ms>` - FontRanges async redirect yield (default `10`)
+  - `?frdelay=<ms>` - FontRanges stage delay (default `10`)
   - `?gpuwait=<ms>` — GPU DMA completion wait (default `1000`)
 
 ### 2. Built-in phase timing report
@@ -66,9 +75,11 @@ All changes are in the page/script layer; the WebKit and kernel exploit stages a
 ### 3. Payload Manager autoload controls
 
 - After a successful jailbreak, elfldr receives the Payload Manager ELF from the fork's own raw URL (uncompressed `raw.githubusercontent.com`, because elfldr cannot read gzipped GitHub Pages files).
+- Handoff on HTTP pages (LAN test server, installed autoloader) polls `127.0.0.1:9021` with `fetch(no-cors)` every 50 ms and navigates as soon as elfldr answers (~475 ms after chain complete on 14.23); HTTPS pages use the proven 500 ms fixed delay.
 - Diagnostics:
   - `?nopld=1` — skip the autoload navigation and stay on the result page
-  - `?plddelay=<ms>` — change the default 3000 ms wait before navigation
+  - `?plddelay=<ms>` — explicit fixed wait before navigation (overrides ready-poll default)
+  - `?readypoll=0|1` — force ready-poll off/on
 
 ### 4. Monochrome UI and fork branding
 
@@ -81,11 +92,18 @@ All changes are in the page/script layer; the WebKit and kernel exploit stages a
 | Parameter | Default | Effect |
 | :-------- | :-----: | :----- |
 | `?timing=0` | on | Disable the `[time]` report |
-| `?wait=<ms>` | `5` | Kernel setup sleep duration |
-| `?spin=<ms>` | `10` | Per-call busy-wait cap |
+| `?wait=<ms>` | `1` | Kernel setup sleep duration |
+| `?copywait=<ms>` | `1` | Safety floor for the wait right after each GPU copy |
+| `?spin=<ms>` | `2` | Per-call busy-wait cap |
+| `?fryield=<ms>` | `10` | FontRanges redirect yield (0-500) |
+| `?frdelay=<ms>` | `10` | FontRanges stage delay (0-500) |
 | `?gpuwait=<ms>` | `1000` | One-time GPU DMA wait |
 | `?nopld=1` | off | Skip Payload Manager autoload after jailbreak |
-| `?plddelay=<ms>` | `3000` | Delay before the pldmgr navigation (0–60000) |
+| `?plddelay=<ms>` | `500` | Delay before the pldmgr navigation (0–60000) |
+| `?readypoll=0` / `1` | HTTP: on, HTTPS: off | Probe `127.0.0.1:9021` with `fetch(no-cors)` and hand off as soon as elfldr answers; HTTPS falls back to the fixed delay (mixed content) |
+| `?probe9021=1` | off | Diagnostic: probe elfldr after the chain and log the result (pair with `?nopld=1` to stay) |
+| `?unmin=1` | off | Load readable `src/native/boot.fast.js` instead of the minified bundle |
+| `?full=1` | off | Load `src/native/boot.original.js` (debug chain) |
 
 All parameters are optional; defaults are tuned for normal use. If the chain fails, fully power-cycle the PS5 before trying again.
 
