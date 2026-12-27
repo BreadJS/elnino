@@ -78,11 +78,13 @@ function load_script(src) {
 async function main() {
   await load_script('src/core.js');
   logger.init();
+  mark_time('load: src/core.js');
   mark_time('main: start');
 
   version.init();
 
   await load_script('src/firmware/supported.js');
+  mark_time('load: src/firmware/supported.js');
 
   if (version.console !== 5) throw new Error(`Unsupported console ${version.console}`);
 
@@ -103,6 +105,7 @@ async function main() {
   logger.info(`Detected PS5 firmware ${FW_VERSION} — supported.`);
 
   await load_script(`src/firmware/offsets/${FW_VERSION}.js`);
+  mark_time(`load: src/firmware/offsets/${FW_VERSION}.js`);
   if (typeof OFFSETS === 'undefined' || OFFSETS.firmware !== FW_VERSION) {
     throw new Error(`Offsets do not match firmware ${FW_VERSION}`);
   }
@@ -110,6 +113,7 @@ async function main() {
     logger.info(`offsets: placeholder values for ${FW_VERSION}`);
   }
   await load_script(`src/firmware/calibration/${FW_VERSION}.js`);
+  mark_time(`load: src/firmware/calibration/${FW_VERSION}.js`);
   if (typeof GEOMETRY === 'undefined' || GEOMETRY.firmware !== FW_VERSION) {
     throw new Error(`Calibration does not match firmware ${FW_VERSION}`);
   }
@@ -117,16 +121,24 @@ async function main() {
     logger.info(`geometry: placeholder values for ${FW_VERSION}`);
   }
   await load_script('src/firmware/impl.js');
+  mark_time('load: src/firmware/impl.js');
   await load_script('src/webkit/arw.js');
+  mark_time('load: src/webkit/arw.js');
   const bootScript = /(?:\?|&)(?:full|debug|slow)=1\b/.test(window.location.search)
  ? 'src/native/boot.original.js'
  : 'src/native/boot.fast.js';
  await load_script(bootScript);
+  mark_time(`load: ${bootScript}`);
   await load_script('src/native/rop.js');
+  mark_time('load: src/native/rop.js');
   await load_script('src/native/call.js');
+  mark_time('load: src/native/call.js');
   await load_script('src/native/arena.js');
+  mark_time('load: src/native/arena.js');
   await load_script('src/userland.js');
+  mark_time('load: src/userland.js');
   await load_script('src/webkit/fontranges-entry.js');
+  mark_time('load: src/webkit/fontranges-entry.js');
   mark_time('main: scripts loaded');
 
   const result = await fontranges_main();
