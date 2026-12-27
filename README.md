@@ -17,6 +17,11 @@ served at the site root.
 3. In that browser, go to **`https://breadjs.github.io/elnino/`**. The chain
    starts on its own — watch the Logs panel.
 
+Self-hosting? The page loads the bundled `payloads/pldmgr_v0.6.6.elf` from the
+same origin after the jailbreak (GitHub Pages keeps using the raw GitHub URL
+because it gzips `.elf` files). If your host compresses `.elf` files, append
+`?pldmgr=<url>` to the page URL to point at an uncompressed copy.
+
 ## Supported firmware
 
 | Firmware | Status |
