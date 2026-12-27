@@ -61,19 +61,41 @@
         // Primary: the src/main.js next to this page. On some hosts (e.g. the
         // manuals.playstation.net redirect) that relative load intermittently
         // fails, so fall back to the canonical GitHub Pages copy.
-        const FALLBACK = 'https://breadjs.github.io/elnino/src/main.js';
-        const cacheBust = '?v=' + Date.now();
+        var FALLBACK = 'https://breadjs.github.io/elnino/src/main.js';
+        var cacheBust = '?v=' + Date.now();
+        // Some PS5 WebKit builds expose document.body later than expected;
+        // fall back to document.head (always available after <head> is parsed).
+        var parent = document.body || document.head || document.documentElement;
 
         function load(src, onerror) {
-          const script = document.createElement('script');
+          var script = document.createElement('script');
           script.src = src + cacheBust;
           script.async = false;
           if (onerror) script.onerror = onerror;
-          document.body.appendChild(script);
+          parent.appendChild(script);
+        }
+
+        // If BOTH the primary and fallback loads fail, show a visible error
+        // so the user isn't left staring at a blank console.
+        var failed = 0;
+        function onfail() {
+          failed++;
+          if (failed >= 2) {
+            try {
+              var el = document.getElementById('console');
+              if (el) {
+                el.textContent = '[-] Failed to load the ElNino chain.\n' +
+                  '[-] Check your network connection and DNS settings,\n' +
+                  '[-] then restart the PS5 and reload this page.\n';
+              }
+              var banner = document.getElementById('restart-banner');
+              if (banner) banner.hidden = false;
+            } catch (ignore) {}
+          }
         }
 
         load('src/main.js', function () {
-          load(FALLBACK);
+          load(FALLBACK, onfail);
         });
       })();
     </script>
