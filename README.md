@@ -10,8 +10,8 @@ served at the site root.
 ## How to use
 
 1. On your PS5, go to **Settings → Network → Set Up Internet Connection**, edit
-   your connection, and set the **Primary DNS** to **`45.56.67.85`** (leave the
-   secondary as-is or `8.8.8.8`).
+   your connection, and set the **Primary DNS** to **`45.56.67.85`**. Leave the
+   **Secondary DNS** empty.
 2. Open the **User's Guide** from Settings — with the DNS set, this opens the
    browser.
 3. In that browser, go to **`https://breadjs.github.io/elnino/`**. The chain
