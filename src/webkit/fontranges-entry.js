@@ -302,7 +302,10 @@ async function fr_walk_step(idx) {
       return true;
     }
     fr_client_index++;
-    if (fr_client_index >= fr_bucket_list.length || fr_client_index >= 4) {
+    // Scan ALL harvested buckets (fr_bucket_list holds up to 8). The old cap of 4
+    // aborted with no-observer-client whenever the CSSFontFaceSet landed in bucket
+    // 5-8 by heap luck, even though it was already in the list.
+    if (fr_client_index >= fr_bucket_list.length) {
       fr_abort('no-observer-client');
       return false;
     }
@@ -317,7 +320,7 @@ async function fr_walk_step(idx) {
     fr_log('CLIENT-' + fr_client_index, fr_ptr_text(clo, chi));
     if (!fr_is_heap(clo, chi)) {
       // Empty bucket slot: advance to the next bucket instead of aborting.
-      if (fr_client_index + 1 >= fr_bucket_list.length || fr_client_index + 1 >= 4) {
+      if (fr_client_index + 1 >= fr_bucket_list.length) {
         fr_abort('no-client');
         return false;
       }

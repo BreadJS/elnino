@@ -14,7 +14,17 @@ const logger = {
 
   log(prefix, msg) {
     if (this.console) {
-      this.console.append(`${prefix} ${String(msg).replace(/\n/g, `\n${prefix} `)}\n`);
+      const line = `${prefix} ${String(msg).replace(/\n/g, `\n${prefix} `)}\n`;
+      if (prefix === '[-]') {
+        // Negative/error lines render red, and a restart notice is surfaced.
+        const span = document.createElement('span');
+        span.className = 'log-err';
+        span.textContent = line;
+        this.console.appendChild(span);
+        this.restart_notice();
+      } else {
+        this.console.append(line);
+      }
       this.console.scrollTop = this.console.scrollHeight;
     }
 
@@ -25,12 +35,107 @@ const logger = {
       } catch (ignore_beacon) {}
     }
   },
+
+  // Shown once per page load, the first time an error ([-]) is logged: tells the
+  // user the run failed and they should restart. On an auto-retry the page
+  // reloads and this clears; on a dead-end it stays visible.
+  restart_notice() {
+    if (this._restart_shown) return;
+    this._restart_shown = true;
+    try {
+      const el = document.getElementById('restart-banner');
+      if (el) el.hidden = false;
+    } catch (ignore_restart) {}
+  },
 };
 //#endregion
 
 //#region log
 function log(message) {
   logger.info(String(message));
+}
+//#endregion
+
+//#region On-screen progress steps
+// Mirror a curated set of chain milestones to the on-screen #console so the page
+// shows a clean step-by-step from beginning to end — one line per step (deduped),
+// not every internal probe. screen_step() is called from beacon() (the single
+// funnel every event flows through: fr_log, probePost, verdict all route there),
+// so it covers the whole chain regardless of PROBE_SEND (that only gates the
+// network sends). Each step fires once; any step reporting a failure shows ✗.
+// Kept to ~20 lines on purpose — logging every event mid-run would allocate DOM
+// nodes during the heap groom (the OOM class).
+//
+// Each rule is [match, label]: `match` is tested as a prefix of the step key
+// (the tag, or for PROBE-POST/PRE the name before '|' in the data). Ordered
+// roughly by when they happen so the screen reads top-to-bottom.
+const SCREEN_STEPS = [
+  // ── WebKit / arbitrary R/W ──
+  ['LOAD_ENTER', 'WebKit: bootstrap'],
+  ['STRING_SCAN', 'WebKit: heap groom'],
+  ['CAL_TARGET', 'WebKit: heap calibrated'],
+  ['RESOLVE', 'WebKit: R/W primitive ready'],
+  // ── FontRanges client walk / native handoff ──
+  ['BUCKET-COUNT', 'FontRanges: client buckets harvested'],
+  ['OBSERVER', 'FontRanges: observer client found'],
+  ['HANDOFF_BEGIN', 'FontRanges: native handoff begin'],
+  ['HANDOFF_READY', 'FontRanges: native handoff ready'],
+  // ── Kernel ──
+  ['p12proc-allproc', 'Kernel: process table located'],
+  ['p12esc2-root', 'Kernel: root credentials'],
+  ['p12esc-root', 'Kernel: root credentials'],
+  ['p12esc2-proc', 'Kernel: process credentials'],
+  ['p12esc-proc', 'Kernel: process credentials'],
+  ['p12esc2-sdk-rw', 'Kernel: read/write established'],
+  // ── jitshm RWX code execution ──
+  ['p12fd-jitshm533', 'jitshm: create'],
+  ['p12fd-jitshm534', 'jitshm: RWX alias'],
+  ['p12esc2-jitshm-exec', 'jitshm: code execution proven'],
+  ['p12esc2-ld-jx-rwx', 'jitshm: RWX mapping ready'],
+  // ── ELF payload ──
+  ['p12esc2-pa-ready', 'ELF: payload args ready'],
+  ['p12esc2-elx-fetch', 'ELF: downloaded'],
+  ['p12esc2-elx-loaded', 'ELF: image loaded'],
+  ['p12esc2-elf-exec', 'ELF: executed'],
+  ['p12esc2-elx-ret', 'ELF: entry returned'],
+];
+
+const screen_shown = new Set();
+
+function screen_step(tag, data) {
+  try {
+    if (typeof logger === 'undefined') return;
+    if (tag === 'LOG') return; // already printed by logger; avoid re-entry
+
+    const d = String(data == null ? '' : data);
+    // PROBE-POST / PROBE-PRE carry the real step name in the data (before '|').
+    const key = tag === 'PROBE-POST' || tag === 'PROBE-PRE' ? d.split('|')[0] : tag;
+    const failed = tag === 'ABORT' || tag === 'REJECT' || /\bok=0\b|fail|panic|refuse/i.test(d);
+
+    let label = null;
+    for (let i = 0; i < SCREEN_STEPS.length; i++) {
+      if (key.indexOf(SCREEN_STEPS[i][0]) === 0) {
+        label = SCREEN_STEPS[i][1];
+        break;
+      }
+    }
+
+    if (failed) {
+      const what = label || key || tag;
+      const fkey = 'FAIL:' + what;
+      if (screen_shown.has(fkey)) return; // one failure line per step
+      screen_shown.add(fkey);
+      // For PROBE-POST/PRE the data is "name|extra" — show just the extra as the reason.
+      const detail = tag === 'PROBE-POST' || tag === 'PROBE-PRE' ? d.slice(d.indexOf('|') + 1) : d;
+      const reason = String(detail).slice(0, 90).trim();
+      logger.error(`\u2717 ${what}${reason ? ' \u2014 ' + reason : ''}`);
+      return;
+    }
+
+    if (!label || screen_shown.has(label)) return; // one line per step
+    screen_shown.add(label);
+    logger.info(`\u2713 ${label}`);
+  } catch (ignore_screen_step) {}
 }
 //#endregion
 
