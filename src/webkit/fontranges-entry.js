@@ -209,9 +209,10 @@ function fr_sync_write_pair(addrLo, addrHi, from, to, label) {
   fr_sync_cycle({ from, to, targetLo: addrLo, targetHi: addrHi, label });
 }
 
-// Yield delay after an async redirect. Was a fixed 80 ms per redirect
-// (~1.4 s across the client walk). Tunable from the URL for live A/B tests:
-//   ?fryield=<ms>  (default 10, was 80)
+// Yield delay after an async redirect. The earlier 10 ms default (v1.0.6) is
+// restored for every firmware: the faster 3 ms tuning caused intermittent
+// failures, so fast values are opt-in through the URL only.
+//   ?fryield=<ms>  (default 10)
 const FR_YIELD_MS = (function () {
   try {
     const m = /[?&]fryield=(\d+)/.exec(window.location.search || '');
@@ -219,10 +220,12 @@ const FR_YIELD_MS = (function () {
     const v = Number(m[1]);
     return Number.isFinite(v) ? Math.max(0, Math.min(500, v)) : 10;
   } catch (e) {
-    return 20;
+    return 10;
   }
 })();
 
+// Stage delay: 10 ms (v1.0.6-safe) is the default; lower it only via the URL.
+//   ?frdelay=<ms> / ?frstagedelay=<ms>  (default 10)
 const FR_STAGE_DELAY_MS = (function () {
   try {
     const m = /[?&]fr(?:stage)?delay=(\d+)/.exec(window.location.search || '');
@@ -230,7 +233,7 @@ const FR_STAGE_DELAY_MS = (function () {
     const v = Number(m[1]);
     return Number.isFinite(v) ? Math.max(0, Math.min(500, v)) : 10;
   } catch (e) {
-    return 20;
+    return 10;
   }
 })();
 
