@@ -8780,6 +8780,9 @@ return;
         }
         beacon('P12FD_FUZZY_DIAG', `fw=${GOT_FW}|` + diagParts.join('|'));
         flush_beacons();
+        // Also write directly to the on-screen logger so the user can
+        // screenshot the raw bytes without needing network telemetry.
+        try { logger.info('P12FD_FUZZY_DIAG|' + diagParts.join('|')); } catch (ignore) {}
 
         // Fuzzy scan: relax the PAY0 high-byte and PAY1 high-byte to accept
         // similar-but-not-identical kernel struct signatures.  This is a
@@ -8824,6 +8827,7 @@ return;
             p12fdAll[pi].sample = 'fuzzy';
             p12fdPayPages.push(pi);
             beacon('P12FD_FUZZY_HIT', `p=${pi}|off=0x${fs.sampleOff.toString(16)}|q0=0x${fs.sampleQ0.toString(16)}|pays=${fs.pays}`);
+            try { logger.info(`P12FD_FUZZY_HIT p=${pi} off=0x${fs.sampleOff.toString(16)} q0=0x${fs.sampleQ0.toString(16)} pays=${fs.pays}`); } catch (ignore) {}
           }
         }
         flush_beacons();
