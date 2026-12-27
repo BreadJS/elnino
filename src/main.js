@@ -236,7 +236,13 @@ async function main() {
     logger.info('=== Jailbreak complete — loading PS5 Payload Manager v0.6.6 now… ===');
     logger.info(`via elfldr: ${dest}`);
     const go = () => { try { window.location.href = dest; } catch (e) {} };
-    if (params.get('readypoll') === '1') {
+    // On plain HTTP pages (LAN test server / installed autoloader page) poll
+    // elfldr and hand off as soon as it answers. HTTPS pages skip the probe
+    // because mixed-content rules block fetch() to http://127.0.0.1.
+    const readyQuery = params.get('readypoll');
+    const useReadyPoll = readyQuery === '1' ||
+      (readyQuery !== '0' && location.protocol === 'http:' && !pmDelayMatch);
+    if (useReadyPoll) {
       logger.info('readypoll: elfldr hazir olana kadar yoklaniyor...');
       const ready = await waitForElfldr(5000);
       logger.info(`readypoll: ok=${ready.ok} ms=${ready.ms} attempts=${ready.attempts} err=${ready.lastErr}`);
