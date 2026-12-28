@@ -116,9 +116,10 @@ All parameters are optional; defaults are tuned for normal use. If the chain fai
 - **UnknownLabs community** — thanks for the ride and the fun calls
 - **n13ldo** — small fixes for 14.00 support
 - **sidharthify** — 14.40 offsets/ELF patches and local DNS/HTTPS host helper
-- **itsPLK** — ps5-elfldr, ps5-unified-autoloader, ps5-webkit-autoloader
-- **eymenhuda** — speed/timing tuning, monochrome UI, Payload Manager/autoloader integration
+- **itsPLK** - ps5-elfldr, ps5-unified-autoloader, ps5-webkit-autoloader
+- **Andrew-dll (Galberik)** - original author of the `userland.js` and `arena.js` native helper files included through upstream ElNino (MIT License; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md))
+- **eymenhuda** - speed/timing tuning, monochrome UI, Payload Manager/autoloader integration
 
 ## License
 
-GPL-3.0 (inherited from the upstream project).
+GPL-3.0 (inherited from the upstream project). Third-party MIT-licensed portions from Galberik/Andrew-dll are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
