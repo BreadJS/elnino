@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#071522" />
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
-    <title>ElNino — PS5 14.22 / 14.23 FontRanges native bootstrap</title>
+    <title>ElNino — PS5 console</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -38,12 +38,12 @@
             <span class="console-icon" aria-hidden="true">&gt;_</span>
             <h2>Logs</h2>
           </div>
-          <span class="console-status"><span class="status-dot" id="status-dot"></span><span id="status-text">Ready</span></span>
+          <span class="console-status"><span class="status-dot" id="status-dot"></span><span id="status-text" role="status">Ready</span></span>
         </div>
-        <div class="log-output" id="log-output" role="log" aria-live="polite" aria-relevant="additions">
+        <div class="log-output" id="log-output" role="log" aria-label="Console output" aria-live="polite" aria-relevant="additions" tabindex="0">
           <pre id="console"></pre>
         </div>
-        <div class="console-footer"><span>CONSOLE OUTPUT</span><span id="log-count">native bootstrap</span></div>
+        <div class="console-footer"><span>CONSOLE OUTPUT</span><span id="log-count">Log updates may pause</span></div>
       </section>
 
       <p id="success-banner" class="success-banner" role="status" hidden></p>
