@@ -282,7 +282,12 @@ const server = https.createServer(
       res.end();
       return;
     }
-    fs.createReadStream(file).pipe(res);
+    const stream = fs.createReadStream(file);
+    stream.once('error', () => {
+      if (!res.destroyed) res.destroy();
+    });
+    res.once('close', () => stream.destroy());
+    stream.pipe(res);
   }
 );
 
