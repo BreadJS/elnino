@@ -81,6 +81,17 @@ async function main() {
 
   version.init();
 
+  // Optional firmware override, e.g. ?fw=14.42, for consoles whose browser UA reports another version.
+  const fwOverride = /(?:\?|&)fw=(\d+\.\d+)/.exec(window.location.search);
+  if (fwOverride) {
+    FW_VERSION = fwOverride[1];
+    logger.info(`Using firmware override ${FW_VERSION} from ?fw=`);
+  } else if (FW_VERSION === '14.23') {
+    // Local console is 14.42, but its browser UA reports 14.23.
+    FW_VERSION = '14.42';
+    logger.info('UA reported 14.23; using local override 14.42');
+  }
+
   await load_script('src/firmware/supported.js');
 
   if (version.console !== 5) throw new Error(`Unsupported console ${version.console}`);
@@ -142,21 +153,30 @@ async function main() {
   // elfldr's ?uri endpoint (NOT XHR -- a navigation to http://127.0.0.1 is not
   // mixed-content-blocked, so this works from https/GitHub too). elfldr
   // downloads + spawns pldmgr itself. We wait a moment so elfldr has bound 9021.
-  try {
-    // NOTE: must be an UNCOMPRESSED host. GitHub Pages (and many CDNs) gzip
-    // this .elf (Content-Encoding: gzip), which elfldr's sceHttp fetch cannot
-    // handle -- it mallocs Content-Length (the COMPRESSED size) and reads gzip
-    // bytes, so the ELF is corrupt/truncated. raw.githubusercontent.com serves
-    // it raw: application/octet-stream, real Content-Length, no gzip, 200 direct
-    // (no redirect). Change the owner/repo/branch here if you fork or rename.
-    const pmUrl = 'https://raw.githubusercontent.com/BreadJS/elnino/main/payloads/pldmgr_v0.6.6.elf';
-    const dest = 'http://127.0.0.1:9021/?uri=' + encodeURIComponent(pmUrl);
+  // Payload Manager auto-loads by default (the old automatic start).
+  // Add ?pldmgr=0 to the page URL to skip it for debugging.
+  const autoPayloadManager = !/(?:\?|&)pldmgr=0\b/.test(window.location.search);
+  if (autoPayloadManager) {
+    try {
+      // NOTE: must be an UNCOMPRESSED host. GitHub Pages (and many CDNs) gzip
+      // this .elf (Content-Encoding: gzip), which elfldr's sceHttp fetch cannot
+      // handle -- it mallocs Content-Length (the COMPRESSED size) and reads gzip
+      // bytes, so the ELF is corrupt/truncated. raw.githubusercontent.com serves
+      // it raw: application/octet-stream, real Content-Length, no gzip, 200 direct
+      // (no redirect). Change the owner/repo/branch here if you fork or rename.
+      const pmUrl = 'https://raw.githubusercontent.com/BreadJS/elnino/main/payloads/pldmgr_v0.6.6.elf';
+      const dest = 'http://127.0.0.1:9021/?uri=' + encodeURIComponent(pmUrl);
+      logger.info('');
+      logger.info('=== Jailbreak complete — loading PS5 Payload Manager v0.6.6 now… ===');
+      logger.info(`via elfldr: ${dest}`);
+      setTimeout(() => { try { window.location.href = dest; } catch (e) {} }, 3000);
+    } catch (e) {
+      logger.error(`pldmgr autoload: ${(e && e.message) || e}`);
+    }
+  } else {
     logger.info('');
-    logger.info('=== Jailbreak complete — loading PS5 Payload Manager v0.6.6 now… ===');
-    logger.info(`via elfldr: ${dest}`);
-    setTimeout(() => { try { window.location.href = dest; } catch (e) {} }, 3000);
-  } catch (e) {
-    logger.error(`pldmgr autoload: ${(e && e.message) || e}`);
+    logger.info('=== Jailbreak complete — elfldr is up in RAM ===');
+    logger.info('Payload Manager auto-load skipped (?pldmgr=0 is set).');
   }
 }
 //#endregion
