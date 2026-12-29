@@ -54,3 +54,21 @@ This fork can run a fully local/offline jailbreak (no internet needed):
   - HTTPS static site from `/var/www/html/document/en/ps5/` via Pi-hole FTL on port 443
     (and plain HTTP on port 80 through Caddy).
   - `elnino-proxy.service` runs mitmdump on port `8889` with the local ElNino addon.
+
+## Stability updates (adapted from upstream issues / PRs)
+
+- `src/native/boot.fast.js`, `boot.original.js`, `boot.js`: resolve `libkernel_web`
+  imports using fixed GOT anchors instead of a numeric exclusion window (fixes
+  random `NO_MPROTECT_ENTRY` / upstream issue #49, PR #100).
+- `boot.original.js` / `boot.js`: added missing 14.40/14.42 `GOT_OFFSET`,
+  setjmp/longjmp slots, mprotect slot and callback-graph write (upstream #112,
+  PR #96) so `?full=1` / `?debug=1` also work on 14.42.
+- `boot.fast.js`: relaxed multi-pass fd-table scan fallback for 14.40/14.42
+  `P12FD_ENTRY_MISS` (adapted from upstream PR #96; fixed its pass-2 range
+  comparison).
+- `src/main.js`, `src/core.js`, `src/boot.js`: report bootstrap errors even
+  before `logger` exists, auto-scroll the real log container, 30 s script load
+  timeout with two retries on transient load errors, and `?pldmgr=<url>` override
+  for the Payload Manager URL.
+- `tools/host.js`: valid NODATA answers for non-A DNS queries, single-close UDP
+  forwarding, and stream error/close handling (upstream #103, PR #107).

@@ -1,4 +1,25 @@
 //#region Errors
+// Report errors even if src/core.js (which defines logger) failed to load.
+function report_error(msg) {
+  if (typeof logger !== 'undefined' && logger && logger.error) {
+    logger.error(msg);
+    return;
+  }
+  try {
+    const el = document.getElementById('console');
+    if (el) {
+      const span = document.createElement('span');
+      span.className = 'log-err';
+      span.textContent = `[-] ${String(msg).replace(/\n/g, '\n[-] ')}\n`;
+      el.appendChild(span);
+    }
+    const banner = document.getElementById('restart-banner');
+    if (banner) banner.hidden = false;
+    const status = document.getElementById('status-text');
+    if (status) status.textContent = 'Error';
+  } catch (ignore) {}
+}
+
 window.onerror = function (message, source, line, column, error) {
   let msg = message;
 
@@ -8,7 +29,7 @@ window.onerror = function (message, source, line, column, error) {
     msg += `\n@${source}:${line}:${column}`;
   }
 
-  logger.error(msg);
+  report_error(msg);
   return true;
 };
 
@@ -21,12 +42,15 @@ window.onunhandledrejection = function (event) {
     msg += `\n${err.stack}`;
   }
 
-  logger.error(msg);
+  report_error(msg);
 };
 //#endregion
 
 //#region Loader
-const LOAD_TIMEOUT_MS = 15000;
+// PS5 WebKit can be slow on Wi-Fi / cold DNS; give each script 30 s and retry
+// transient load errors twice before failing the chain.
+const LOAD_TIMEOUT_MS = 30000;
+const LOAD_RETRIES = 2;
 const CACHE_TAG = String(Date.now());
 
 // Base URL for the rest of the src/ chain. Derived from where main.js itself
@@ -46,30 +70,47 @@ function load_script(src) {
     src = CHAIN_BASE + src;
   }
   return new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    const timer = setTimeout(() => {
-      cleanup();
-      reject(new Error(`Timeout loading script: ${src}`));
-    }, LOAD_TIMEOUT_MS);
+    let attempt = 0;
+    function start() {
+      const script = document.createElement('script');
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error(`Timeout loading script: ${src}`));
+      }, LOAD_TIMEOUT_MS);
 
-    function cleanup() {
-      clearTimeout(timer);
-      script.onload = null;
-      script.onerror = null;
-      script.remove();
+      function cleanup() {
+        clearTimeout(timer);
+        script.onload = null;
+        script.onerror = null;
+        script.remove();
+      }
+
+      script.onload = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve();
+      };
+      script.onerror = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (attempt < LOAD_RETRIES) {
+          attempt += 1;
+          setTimeout(start, 300);
+        } else {
+          reject(new Error(`Failed to load script: ${src}`));
+        }
+      };
+
+      const sep = src.includes('?') ? '&' : '?';
+      script.src = `${src}${sep}v=${CACHE_TAG}&retry=${attempt}`;
+      document.head.appendChild(script);
     }
-
-    script.src = src.includes('?') ? src : `${src}?v=${CACHE_TAG}`;
-    script.onload = () => {
-      cleanup();
-      resolve();
-    };
-    script.onerror = () => {
-      cleanup();
-      reject(new Error(`Failed to load script: ${src}`));
-    };
-
-    document.head.appendChild(script);
+    start();
   });
 }
 //#endregion
@@ -161,7 +202,11 @@ async function main() {
       // Offline build: the Payload Manager ELF is served by the local Pi-hole
       // host over plain HTTP (uncompressed, real Content-Length) so no internet
       // access is needed. Change this address if your host uses another IP.
-      const pmUrl = 'http://192.168.1.98/payloads/pldmgr_v0.6.6.bin';
+      const pmMatch = /(?:\?|&)pldmgr=([^&]+)/.exec(window.location.search);
+      const pmOverride = pmMatch ? decodeURIComponent(pmMatch[1]) : '';
+      const pmUrl = pmOverride && pmOverride !== '0'
+        ? pmOverride
+        : 'http://192.168.1.98/payloads/pldmgr_v0.6.6.bin';
       const dest = 'http://127.0.0.1:9021/?uri=' + encodeURIComponent(pmUrl);
       logger.info('');
       logger.info('=== Jailbreak complete — loading PS5 Payload Manager v0.6.6 now… ===');
@@ -214,4 +259,4 @@ function show_success() {
 }
 //#endregion
 
-main().catch((error) => logger.error((error && error.stack) || error));
+main().catch((error) => report_error((error && error.stack) || error));

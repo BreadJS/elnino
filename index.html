@@ -53,8 +53,8 @@
       </p>
     </main>
 
-    <!-- Native bootstrap: load the modular src/ chain entry locally.  This is
-         an offline build: no GitHub Pages fallback, no internet required. -->
-    <script src="src/main.js"></script>
+    <!-- Native bootstrap: src/boot.js loads the modular chain entry locally
+         (external script so CSP on the self-hosted Pi-hole page allows it). -->
+    <script src="src/boot.js"></script>
   </body>
 </html>
