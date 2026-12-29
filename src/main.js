@@ -107,6 +107,7 @@ function load_script(src) {
       };
 
       const sep = src.includes('?') ? '&' : '?';
+      script.async = false; // ordered execution when scripts load in parallel
       script.src = `${src}${sep}v=${CACHE_TAG}&retry=${attempt}`;
       document.head.appendChild(script);
     }
@@ -153,31 +154,38 @@ async function main() {
 
   logger.info(`Detected PS5 firmware ${FW_VERSION} — supported.`);
 
-  await load_script(`src/firmware/offsets/${FW_VERSION}.js`);
+  const bootScript = /(?:\?|&)(?:full|debug|slow)=1\b/.test(window.location.search)
+ ? 'src/native/boot.original.js'
+ : 'src/native/boot.fast.js';
+  // Fetch the chain scripts in parallel; script.async=false preserves the
+  // original execution order (offsets -> calibration -> impl -> arw -> boot ->
+  // helpers -> fontranges-entry).
+  const chainScripts = [
+    `src/firmware/offsets/${FW_VERSION}.js`,
+    `src/firmware/calibration/${FW_VERSION}.js`,
+    'src/firmware/impl.js',
+    'src/webkit/arw.js',
+    bootScript,
+    'src/native/rop.js',
+    'src/native/call.js',
+    'src/native/arena.js',
+    'src/userland.js',
+    'src/webkit/fontranges-entry.js',
+  ];
+  await Promise.all(chainScripts.map((src) => load_script(src)));
+
   if (typeof OFFSETS === 'undefined' || OFFSETS.firmware !== FW_VERSION) {
     throw new Error(`Offsets do not match firmware ${FW_VERSION}`);
   }
   if (OFFSETS.calibrated === false) {
     logger.info(`offsets: placeholder values for ${FW_VERSION}`);
   }
-  await load_script(`src/firmware/calibration/${FW_VERSION}.js`);
   if (typeof GEOMETRY === 'undefined' || GEOMETRY.firmware !== FW_VERSION) {
     throw new Error(`Calibration does not match firmware ${FW_VERSION}`);
   }
   if (!GEOMETRY.calibrated) {
     logger.info(`geometry: placeholder values for ${FW_VERSION}`);
   }
-  await load_script('src/firmware/impl.js');
-  await load_script('src/webkit/arw.js');
-  const bootScript = /(?:\?|&)(?:full|debug|slow)=1\b/.test(window.location.search)
- ? 'src/native/boot.original.js'
- : 'src/native/boot.fast.js';
- await load_script(bootScript);
-  await load_script('src/native/rop.js');
-  await load_script('src/native/call.js');
-  await load_script('src/native/arena.js');
-  await load_script('src/userland.js');
-  await load_script('src/webkit/fontranges-entry.js');
 
   const result = await fontranges_main();
 
@@ -211,7 +219,9 @@ async function main() {
       logger.info('');
       logger.info('=== Jailbreak complete — loading PS5 Payload Manager v0.6.6 now… ===');
       logger.info(`via elfldr: ${dest}`);
-      setTimeout(() => { try { window.location.href = dest; } catch (e) {} }, 3000);
+      const delayMatch = /(?:\?|&)(?:plddelay|autoloaddelay)=(\d+)/.exec(window.location.search);
+      const delay = delayMatch ? Math.max(0, Math.min(60000, Number(delayMatch[1]))) : 500;
+      setTimeout(() => { try { window.location.href = dest; } catch (e) {} }, delay);
     } catch (e) {
       logger.error(`pldmgr autoload: ${(e && e.message) || e}`);
     }
