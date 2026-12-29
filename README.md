@@ -90,3 +90,15 @@ The chain no longer spends tens of seconds in fixed sleeps/busy-waits:
 
 Defaults match the proven v1.0.6/v1.0.7-safe values from eymenhuda's fork;
 faster values are opt-in through the URL parameters above.
+
+## Run logging on piboi
+
+The hosted page enables the existing beacon telemetry by default (`?probe=0` to
+disable). Every run is stored on piboi under `/home/thisisakill/elnino-logs/`:
+
+- `YYYY-MM-DD.log` — all runs for that day
+- `runs/run-<rid>.log` — one file per page load/run
+
+piboi runs `elnino-beacon-log.service` (listener on `127.0.0.1:8099`) and the
+`elnino-web` Caddy container on HTTPS port 443, which serves the page via FTL
+(8081) and routes `/beacon/*` to the logger.
