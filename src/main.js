@@ -18,6 +18,15 @@ function report_error(msg) {
     const status = document.getElementById('status-text');
     if (status) status.textContent = 'Error';
   } catch (ignore) {}
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+      const ts = Date.now();
+      navigator.sendBeacon(
+        `/beacon/LOG?rid=boot-error&seq=${ts}&ts=${ts}`,
+        String(msg).replace(/\s+/g, ' ').slice(0, 1000)
+      );
+    }
+  } catch (ignore_beacon) {}
 }
 
 window.onerror = function (message, source, line, column, error) {
