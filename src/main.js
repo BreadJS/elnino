@@ -158,13 +158,10 @@ async function main() {
   const autoPayloadManager = !/(?:\?|&)pldmgr=0\b/.test(window.location.search);
   if (autoPayloadManager) {
     try {
-      // NOTE: must be an UNCOMPRESSED host. GitHub Pages (and many CDNs) gzip
-      // this .elf (Content-Encoding: gzip), which elfldr's sceHttp fetch cannot
-      // handle -- it mallocs Content-Length (the COMPRESSED size) and reads gzip
-      // bytes, so the ELF is corrupt/truncated. raw.githubusercontent.com serves
-      // it raw: application/octet-stream, real Content-Length, no gzip, 200 direct
-      // (no redirect). Change the owner/repo/branch here if you fork or rename.
-      const pmUrl = 'https://raw.githubusercontent.com/BreadJS/elnino/main/payloads/pldmgr_v0.6.6.elf';
+      // Offline build: the Payload Manager ELF is served by the local Pi-hole
+      // host over plain HTTP (uncompressed, real Content-Length) so no internet
+      // access is needed. Change this address if your host uses another IP.
+      const pmUrl = 'http://192.168.1.98/payloads/pldmgr_v0.6.6.bin';
       const dest = 'http://127.0.0.1:9021/?uri=' + encodeURIComponent(pmUrl);
       logger.info('');
       logger.info('=== Jailbreak complete — loading PS5 Payload Manager v0.6.6 now… ===');

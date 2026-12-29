@@ -41,3 +41,16 @@ served at the site root.
 
 - **n13ldo** — small fixes for 14.00 support
 - **siddhi ^^** — 14.40 and 14.42 support
+
+## Offline build (ThisIsAkill fork)
+
+This fork can run a fully local/offline jailbreak (no internet needed):
+
+- `index.html` loads `src/main.js` locally instead of falling back to GitHub Pages.
+- `src/main.js` fetches Payload Manager from the local Pi-hole host:
+  `http://192.168.1.98/payloads/pldmgr_v0.6.6.bin`.
+- On the local Pi-hole host (`piboi`, `192.168.1.98`):
+  - Pi-hole local DNS: `192.168.1.98 manuals.playstation.net`
+  - HTTPS static site from `/var/www/html/document/en/ps5/` via Pi-hole FTL on port 443
+    (and plain HTTP on port 80 through Caddy).
+  - `elnino-proxy.service` runs mitmdump on port `8889` with the local ElNino addon.

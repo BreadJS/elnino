@@ -53,29 +53,8 @@
       </p>
     </main>
 
-    <!-- Native bootstrap: load the modular src/ chain entry. src/main.js loads
-         src/core.js (the logger that writes to #console above) and the rest of the
-         chain, then runs fontranges_main(). All on-screen output goes through #console. -->
-    <script>
-      (function () {
-        // Primary: the src/main.js next to this page. On some hosts (e.g. the
-        // manuals.playstation.net redirect) that relative load intermittently
-        // fails, so fall back to the canonical GitHub Pages copy.
-        const FALLBACK = 'https://breadjs.github.io/elnino/src/main.js';
-        const cacheBust = '?v=' + Date.now();
-
-        function load(src, onerror) {
-          const script = document.createElement('script');
-          script.src = src + cacheBust;
-          script.async = false;
-          if (onerror) script.onerror = onerror;
-          document.body.appendChild(script);
-        }
-
-        load('src/main.js', function () {
-          load(FALLBACK);
-        });
-      })();
-    </script>
+    <!-- Native bootstrap: load the modular src/ chain entry locally.  This is
+         an offline build: no GitHub Pages fallback, no internet required. -->
+    <script src="src/main.js"></script>
   </body>
 </html>
