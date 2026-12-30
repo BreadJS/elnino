@@ -2,6 +2,7 @@
 const logger = {
   init() {
     this.console = document.getElementById('console');
+    this.logOutput = document.getElementById('log-output');
   },
 
   info(msg) {
@@ -25,7 +26,8 @@ const logger = {
       } else {
         this.console.append(line);
       }
-      this.console.scrollTop = this.console.scrollHeight;
+      const scroller = this.logOutput || this.console;
+      scroller.scrollTop = scroller.scrollHeight;
     }
 
     if (typeof beacon === 'function') {

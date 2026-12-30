@@ -1,4 +1,25 @@
 //#region Errors
+// Report errors even if src/core.js (which defines logger) failed to load.
+function report_error(msg) {
+  if (typeof logger !== 'undefined' && logger && logger.error) {
+    logger.error(msg);
+    return;
+  }
+  try {
+    const el = document.getElementById('console');
+    if (el) {
+      const span = document.createElement('span');
+      span.className = 'log-err';
+      span.textContent = `[-] ${String(msg).replace(/\n/g, '\n[-] ')}\n`;
+      el.appendChild(span);
+    }
+    const banner = document.getElementById('restart-banner');
+    if (banner) banner.hidden = false;
+    const status = document.getElementById('status-text');
+    if (status) status.textContent = 'Error';
+  } catch (ignore) {}
+}
+
 window.onerror = function (message, source, line, column, error) {
   let msg = message;
 
@@ -8,7 +29,7 @@ window.onerror = function (message, source, line, column, error) {
     msg += `\n@${source}:${line}:${column}`;
   }
 
-  logger.error(msg);
+  report_error(msg);
   return true;
 };
 
@@ -21,12 +42,15 @@ window.onunhandledrejection = function (event) {
     msg += `\n${err.stack}`;
   }
 
-  logger.error(msg);
+  report_error(msg);
 };
 //#endregion
 
 //#region Loader
-const LOAD_TIMEOUT_MS = 15000;
+// PS5 WebKit can be slow on Wi-Fi / cold DNS; give each script 30 s and retry
+// transient load errors twice before failing the chain.
+const LOAD_TIMEOUT_MS = 30000;
+const LOAD_RETRIES = 2;
 const CACHE_TAG = String(Date.now());
 
 // Base URL for the rest of the src/ chain. Derived from where main.js itself
@@ -46,30 +70,48 @@ function load_script(src) {
     src = CHAIN_BASE + src;
   }
   return new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    const timer = setTimeout(() => {
-      cleanup();
-      reject(new Error(`Timeout loading script: ${src}`));
-    }, LOAD_TIMEOUT_MS);
+    let attempt = 0;
+    function start() {
+      const script = document.createElement('script');
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error(`Timeout loading script: ${src}`));
+      }, LOAD_TIMEOUT_MS);
 
-    function cleanup() {
-      clearTimeout(timer);
-      script.onload = null;
-      script.onerror = null;
-      script.remove();
+      function cleanup() {
+        clearTimeout(timer);
+        script.onload = null;
+        script.onerror = null;
+        script.remove();
+      }
+
+      script.onload = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve();
+      };
+      script.onerror = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (attempt < LOAD_RETRIES) {
+          attempt += 1;
+          setTimeout(start, 300);
+        } else {
+          reject(new Error(`Failed to load script: ${src}`));
+        }
+      };
+
+      const sep = src.includes('?') ? '&' : '?';
+      script.async = false; // ordered execution when scripts load in parallel
+      script.src = `${src}${sep}v=${CACHE_TAG}&retry=${attempt}`;
+      document.head.appendChild(script);
     }
-
-    script.src = src.includes('?') ? src : `${src}?v=${CACHE_TAG}`;
-    script.onload = () => {
-      cleanup();
-      resolve();
-    };
-    script.onerror = () => {
-      cleanup();
-      reject(new Error(`Failed to load script: ${src}`));
-    };
-
-    document.head.appendChild(script);
+    start();
   });
 }
 //#endregion
@@ -80,6 +122,17 @@ async function main() {
   logger.init();
 
   version.init();
+
+  // Optional firmware override, e.g. ?fw=14.42, for consoles whose browser UA reports another version.
+  const fwOverride = /(?:\?|&)fw=(\d+\.\d+)/.exec(window.location.search);
+  if (fwOverride) {
+    FW_VERSION = fwOverride[1];
+    logger.info(`Using firmware override ${FW_VERSION} from ?fw=`);
+  } else if (FW_VERSION === '14.23') {
+    // Local console is 14.42, but its browser UA reports 14.23.
+    FW_VERSION = '14.42';
+    logger.info('UA reported 14.23; using local override 14.42');
+  }
 
   await load_script('src/firmware/supported.js');
 
@@ -101,31 +154,38 @@ async function main() {
 
   logger.info(`Detected PS5 firmware ${FW_VERSION} — supported.`);
 
-  await load_script(`src/firmware/offsets/${FW_VERSION}.js`);
+  const bootScript = /(?:\?|&)(?:full|debug|slow)=1\b/.test(window.location.search)
+ ? 'src/native/boot.original.js'
+ : 'src/native/boot.fast.js';
+  // Fetch the chain scripts in parallel; script.async=false preserves the
+  // original execution order (offsets -> calibration -> impl -> arw -> boot ->
+  // helpers -> fontranges-entry).
+  const chainScripts = [
+    `src/firmware/offsets/${FW_VERSION}.js`,
+    `src/firmware/calibration/${FW_VERSION}.js`,
+    'src/firmware/impl.js',
+    'src/webkit/arw.js',
+    bootScript,
+    'src/native/rop.js',
+    'src/native/call.js',
+    'src/native/arena.js',
+    'src/userland.js',
+    'src/webkit/fontranges-entry.js',
+  ];
+  await Promise.all(chainScripts.map((src) => load_script(src)));
+
   if (typeof OFFSETS === 'undefined' || OFFSETS.firmware !== FW_VERSION) {
     throw new Error(`Offsets do not match firmware ${FW_VERSION}`);
   }
   if (OFFSETS.calibrated === false) {
     logger.info(`offsets: placeholder values for ${FW_VERSION}`);
   }
-  await load_script(`src/firmware/calibration/${FW_VERSION}.js`);
   if (typeof GEOMETRY === 'undefined' || GEOMETRY.firmware !== FW_VERSION) {
     throw new Error(`Calibration does not match firmware ${FW_VERSION}`);
   }
   if (!GEOMETRY.calibrated) {
     logger.info(`geometry: placeholder values for ${FW_VERSION}`);
   }
-  await load_script('src/firmware/impl.js');
-  await load_script('src/webkit/arw.js');
-  const bootScript = /(?:\?|&)(?:full|debug|slow)=1\b/.test(window.location.search)
- ? 'src/native/boot.original.js'
- : 'src/native/boot.fast.js';
- await load_script(bootScript);
-  await load_script('src/native/rop.js');
-  await load_script('src/native/call.js');
-  await load_script('src/native/arena.js');
-  await load_script('src/userland.js');
-  await load_script('src/webkit/fontranges-entry.js');
 
   const result = await fontranges_main();
 
@@ -142,21 +202,33 @@ async function main() {
   // elfldr's ?uri endpoint (NOT XHR -- a navigation to http://127.0.0.1 is not
   // mixed-content-blocked, so this works from https/GitHub too). elfldr
   // downloads + spawns pldmgr itself. We wait a moment so elfldr has bound 9021.
-  try {
-    // NOTE: must be an UNCOMPRESSED host. GitHub Pages (and many CDNs) gzip
-    // this .elf (Content-Encoding: gzip), which elfldr's sceHttp fetch cannot
-    // handle -- it mallocs Content-Length (the COMPRESSED size) and reads gzip
-    // bytes, so the ELF is corrupt/truncated. raw.githubusercontent.com serves
-    // it raw: application/octet-stream, real Content-Length, no gzip, 200 direct
-    // (no redirect). Change the owner/repo/branch here if you fork or rename.
-    const pmUrl = 'https://raw.githubusercontent.com/BreadJS/elnino/main/payloads/pldmgr_v0.6.6.elf';
-    const dest = 'http://127.0.0.1:9021/?uri=' + encodeURIComponent(pmUrl);
+  // Payload Manager auto-loads by default (the old automatic start).
+  // Add ?pldmgr=0 to the page URL to skip it for debugging.
+  const autoPayloadManager = !/(?:\?|&)pldmgr=0\b/.test(window.location.search);
+  if (autoPayloadManager) {
+    try {
+      // Payload Manager ELF source: the copy committed to this repo, served
+      // over https from GitHub. Override with ?pldmgr=<url> to load it from
+      // another host.
+      const pmMatch = /(?:\?|&)pldmgr=([^&]+)/.exec(window.location.search);
+      const pmOverride = pmMatch ? decodeURIComponent(pmMatch[1]) : '';
+      const pmUrl = pmOverride && pmOverride !== '0'
+        ? pmOverride
+        : 'https://raw.githubusercontent.com/BreadJS/elnino/main/payloads/pldmgr_v0.6.6.elf';
+      const dest = 'http://127.0.0.1:9021/?uri=' + encodeURIComponent(pmUrl);
+      logger.info('');
+      logger.info('=== Jailbreak complete — loading PS5 Payload Manager v0.6.6 now… ===');
+      logger.info(`via elfldr: ${dest}`);
+      const delayMatch = /(?:\?|&)(?:plddelay|autoloaddelay)=(\d+)/.exec(window.location.search);
+      const delay = delayMatch ? Math.max(0, Math.min(60000, Number(delayMatch[1]))) : 500;
+      setTimeout(() => { try { window.location.href = dest; } catch (e) {} }, delay);
+    } catch (e) {
+      logger.error(`pldmgr autoload: ${(e && e.message) || e}`);
+    }
+  } else {
     logger.info('');
-    logger.info('=== Jailbreak complete — loading PS5 Payload Manager v0.6.6 now… ===');
-    logger.info(`via elfldr: ${dest}`);
-    setTimeout(() => { try { window.location.href = dest; } catch (e) {} }, 3000);
-  } catch (e) {
-    logger.error(`pldmgr autoload: ${(e && e.message) || e}`);
+    logger.info('=== Jailbreak complete — elfldr is up in RAM ===');
+    logger.info('Payload Manager auto-load skipped (?pldmgr=0 is set).');
   }
 }
 //#endregion
@@ -197,4 +269,4 @@ function show_success() {
 }
 //#endregion
 
-main().catch((error) => logger.error((error && error.stack) || error));
+main().catch((error) => report_error((error && error.stack) || error));

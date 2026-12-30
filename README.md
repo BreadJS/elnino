@@ -41,3 +41,38 @@ served at the site root.
 
 - **n13ldo** — small fixes for 14.00 support
 - **siddhi ^^** — 14.40 and 14.42 support
+
+## Stability updates (adapted from upstream issues / PRs)
+
+- `src/native/boot.fast.js`, `boot.original.js`, `boot.js`: resolve `libkernel_web`
+  imports using fixed GOT anchors instead of a numeric exclusion window (fixes
+  random `NO_MPROTECT_ENTRY` / upstream issue #49, PR #100).
+- `boot.original.js` / `boot.js`: added missing 14.40/14.42 `GOT_OFFSET`,
+  setjmp/longjmp slots, mprotect slot and callback-graph write (upstream #112,
+  PR #96) so `?full=1` / `?debug=1` also work on 14.42.
+- `boot.fast.js`: relaxed multi-pass fd-table scan fallback for 14.40/14.42
+  `P12FD_ENTRY_MISS` (adapted from upstream PR #96; fixed its pass-2 range
+  comparison).
+- `src/main.js`, `src/core.js`: report errors even before `logger` exists,
+  auto-scroll the real log container, and add a `?pldmgr=<url>` override for the
+  Payload Manager URL.
+- `tools/host.js`: valid NODATA answers for non-A DNS queries, single-close UDP
+  forwarding, and stream error/close handling (upstream #103, PR #107).
+
+## Speed improvements (adapted from eymenhuda's tested fork defaults)
+
+The chain no longer spends tens of seconds in fixed sleeps/busy-waits:
+
+- Kernel `p12_setup_wait()` nanosleep default: **50–100 ms → 1 ms**
+  (`?wait=<ms>`, with a **1 ms** safety floor after each GPU copy via
+  `?copywait=<ms>`).
+- `p12fdSpin()` busy-wait cap: **100–150 ms → 2 ms** (`?spin=<ms>`; 0 caused
+  `P12FD_PIPE_SLOT_FAIL` in testing).
+- FontRanges redirect yield: **80 ms → 10 ms** (`?fryield=<ms>`).
+- FontRanges stage delays: **100 ms → 10 ms** (`?frdelay=<ms>`).
+- Chain scripts load in parallel while still executing in dependency order
+  (`script.async = false`).
+- Payload Manager handoff delay: **3000 ms → 500 ms** (`?plddelay=<ms>`).
+
+Defaults match the proven v1.0.6/v1.0.7-safe values from eymenhuda's fork;
+faster values are opt-in through the URL parameters above.
