@@ -1,4 +1,10 @@
 //#region Errors
+function notify_restart() {
+  try {
+    if (typeof show_restart_notice === 'function') show_restart_notice();
+  } catch (ignore) {}
+}
+
 window.onerror = function (message, source, line, column, error) {
   let msg = message;
 
@@ -9,6 +15,7 @@ window.onerror = function (message, source, line, column, error) {
   }
 
   logger.error(msg);
+  notify_restart();
   return true;
 };
 
@@ -22,6 +29,7 @@ window.onunhandledrejection = function (event) {
   }
 
   logger.error(msg);
+  notify_restart();
 };
 //#endregion
 
@@ -41,7 +49,10 @@ const CHAIN_BASE = (function () {
   return m ? m[1] : '';
 })();
 
-function load_script(src) {
+const FALLBACK_BASE = 'https://breadjs.github.io/elnino/';
+
+function load_script(src, tried_fallback) {
+  const original = src;
   if (CHAIN_BASE && src.indexOf('://') === -1) {
     src = CHAIN_BASE + src;
   }
@@ -66,6 +77,12 @@ function load_script(src) {
     };
     script.onerror = () => {
       cleanup();
+      // A local host can intermittently fail to serve a file (see index.html).
+      // Retry once from the canonical GitHub Pages copy before giving up.
+      if (!tried_fallback) {
+        load_script(FALLBACK_BASE + original.replace(/^\.?\//, ''), true).then(resolve, reject);
+        return;
+      }
       reject(new Error(`Failed to load script: ${src}`));
     };
 
@@ -80,6 +97,17 @@ async function main() {
   logger.init();
 
   version.init();
+
+  // Optional explicit firmware override: some 14.42 consoles report
+  // "PlayStation 5/14.23" in the User-Agent, which makes the chain load the
+  // 14.23 offsets/calibration and die in the native stage with
+  // P12FD_ENTRY_MISS (issue #119). `?fw=14.42` forces the firmware string.
+  const fw_override = /(?:\?|&)fw=([0-9]{2}\.[0-9]{2})\b/.exec(window.location.search);
+  if (fw_override) {
+    const ua_fw = FW_VERSION;
+    FW_VERSION = fw_override[1];
+    logger.info(`Firmware override: ?fw=${FW_VERSION} (User-Agent reported ${ua_fw})`);
+  }
 
   await load_script('src/firmware/supported.js');
 
@@ -131,6 +159,7 @@ async function main() {
 
   if (!result.ok) {
     logger.error(`verdict: ${result.verdict}`);
+    notify_restart();
     return;
   }
 
@@ -149,7 +178,17 @@ async function main() {
     // bytes, so the ELF is corrupt/truncated. raw.githubusercontent.com serves
     // it raw: application/octet-stream, real Content-Length, no gzip, 200 direct
     // (no redirect). Change the owner/repo/branch here if you fork or rename.
-    const pmUrl = 'https://raw.githubusercontent.com/BreadJS/elnino/main/payloads/pldmgr_v0.6.6.elf';
+    // `?pldmgr=0` skips the Payload Manager handoff (debugging);
+    // `?pldmgr=<url>` overrides the payload source.
+    const pldmgr_param = /(?:\?|&)pldmgr=([^&]*)/.exec(window.location.search);
+    if (pldmgr_param && pldmgr_param[1] === '0') {
+      logger.info('pldmgr autoload disabled by ?pldmgr=0');
+      return;
+    }
+    const pmUrl =
+      pldmgr_param && pldmgr_param[1]
+        ? decodeURIComponent(pldmgr_param[1])
+        : 'https://raw.githubusercontent.com/BreadJS/elnino/main/payloads/pldmgr_v0.6.6.elf';
     const dest = 'http://127.0.0.1:9021/?uri=' + encodeURIComponent(pmUrl);
     logger.info('');
     logger.info('=== Jailbreak complete — loading PS5 Payload Manager v0.6.6 now… ===');
