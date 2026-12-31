@@ -1,4 +1,10 @@
 //#region Errors
+function notify_restart() {
+  try {
+    if (typeof show_restart_notice === 'function') show_restart_notice();
+  } catch (ignore) {}
+}
+
 window.onerror = function (message, source, line, column, error) {
   let msg = message;
 
@@ -9,6 +15,7 @@ window.onerror = function (message, source, line, column, error) {
   }
 
   logger.error(msg);
+  notify_restart();
   return true;
 };
 
@@ -22,6 +29,7 @@ window.onunhandledrejection = function (event) {
   }
 
   logger.error(msg);
+  notify_restart();
 };
 //#endregion
 
@@ -84,6 +92,17 @@ async function main() {
   mark_time('main: start');
 
   version.init();
+
+  // Optional explicit firmware override: some 14.42 consoles report
+  // "PlayStation 5/14.23" in the User-Agent, which makes the chain load the
+  // 14.23 offsets/calibration and die in the native stage with
+  // P12FD_ENTRY_MISS (issue #119). `?fw=14.42` forces the firmware string.
+  const fw_override = /(?:\?|&)fw=([0-9]{2}\.[0-9]{2})\b/.exec(window.location.search);
+  if (fw_override) {
+    const ua_fw = FW_VERSION;
+    FW_VERSION = fw_override[1];
+    logger.info(`Firmware override: ?fw=${FW_VERSION} (User-Agent reported ${ua_fw})`);
+  }
 
   await load_script('src/firmware/supported.js');
   mark_time('load: src/firmware/supported.js');
@@ -148,6 +167,7 @@ async function main() {
 
   if (!result.ok) {
     logger.error(`verdict: ${result.verdict}`);
+    notify_restart();
     return;
   }
 
