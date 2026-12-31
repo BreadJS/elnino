@@ -16,12 +16,12 @@ const logger = {
     if (this.console) {
       const line = `${prefix} ${String(msg).replace(/\n/g, `\n${prefix} `)}\n`;
       if (prefix === '[-]') {
-        // Negative/error lines render red, and a restart notice is surfaced.
+        // Negative/error lines render red; the restart banner is only
+        // shown on a terminal failure (see show_restart_notice).
         const span = document.createElement('span');
         span.className = 'log-err';
         span.textContent = line;
         this.console.appendChild(span);
-        this.restart_notice();
       } else {
         this.console.append(line);
       }
@@ -49,6 +49,14 @@ const logger = {
   },
 };
 //#endregion
+
+// Only a terminal failure (a failing verdict, an uncaught error, a broken
+// script load) should tell the user to restart — not every red log line.
+function show_restart_notice() {
+  try {
+    if (typeof logger !== 'undefined' && logger.restart_notice) logger.restart_notice();
+  } catch (ignore) {}
+}
 
 //#region log
 function log(message) {
@@ -281,6 +289,18 @@ const version = {
     this.console = Number.parseInt(console, 10);
     this.major = Number.parseInt(major, 10);
     this.minor = Number.parseInt(minor, 16);
+    // Guard against a UA we do not understand (e.g. a future major, or a
+    // minor that is not a 2-digit hex firmware like 14.42). Without this the
+    // chain would load offsets for a firmware that does not exist.
+    if (
+      this.console !== 5 ||
+      !Number.isFinite(this.major) ||
+      !Number.isFinite(this.minor) ||
+      this.minor < 0 ||
+      this.minor > 0xff
+    ) {
+      throw new Error(`Unsupported user agent firmware: ${ua}`);
+    }
     FW_VERSION = this.toString();
   },
   toString() {
