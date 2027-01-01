@@ -140,25 +140,24 @@ function nxdomain(id, question) {
 function forward(message) {
   return new Promise((resolve) => {
     const socket = dgram.createSocket('udp4');
-    const timer = setTimeout(() => {
-      socket.close();
-      resolve(null);
-    }, 3000);
-    socket.once('message', (response) => {
+    let settled = false;
+    const finish = (response) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
       clearTimeout(timer);
-      socket.close();
+      try {
+        socket.close();
+      } catch (error) {}
       resolve(response);
-    });
-    socket.once('error', () => {
-      clearTimeout(timer);
-      socket.close();
-      resolve(null);
-    });
+    };
+    const timer = setTimeout(() => finish(null), 3000);
+    socket.once('message', (response) => finish(response));
+    socket.once('error', () => finish(null));
     socket.send(message, 53, upstream, (error) => {
       if (error) {
-        clearTimeout(timer);
-        socket.close();
-        resolve(null);
+        finish(null);
       }
     });
   });
@@ -183,6 +182,9 @@ async function handleDnsQuery(message) {
   const question = message.subarray(12, query.questionEnd);
   const domain = query.name.replace(/\.$/, '').toLowerCase();
   if (domain.includes(HOST_MATCH)) {
+    if (query.qtype !== QTYPE_A) {
+      return buildResponse(query.id, RESPONSE_FLAGS, [1, 0, 0, 0], question);
+    }
     log(`dns match ${query.name} -> ${ip}`);
     return answerA(query.id, question, ip);
   }
